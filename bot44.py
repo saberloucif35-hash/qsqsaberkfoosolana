@@ -1,18 +1,40 @@
 from datetime import datetime
 import os
-from threading import Lock
+from threading import Lock, Thread
 import time
+from flask import Flask
 import requests
 
 # ==========================================
-# 1. إعدادات التلجرام ببيانات حسابك
+# 0. خادم ويب وهمي لإبقاء الـ Web Service تعمل 24/7
+# ==========================================
+app = Flask('')
+
+
+@app.route('/')
+def home():
+    return '🤖 Solana Meme Hunter Bot is active 24/7!'
+
+
+def run_web_server():
+    port = int(os.environ.get('PORT', 8080))
+    app.run(host='0.0.0.0', port=port)
+
+
+def keep_alive():
+    t = Thread(target=run_web_server)
+    t.daemon = True
+    t.start()
+
+
+# ==========================================
+# 1. إعدادات التلجرام ببياناتك
 # ==========================================
 TELEGRAM_TOKEN = os.environ.get(
     'TELEGRAM_TOKEN', '8729005485:AAFYXSxaPTBiRL1rOy9JyAbrmy-4JKIJduM'
 )
 CHAT_ID = '5088377890'
 
-# ذاكرة وقفل حماية لمنع تكرار الإشعارات
 processed_mints = set()
 lock = Lock()
 
@@ -35,7 +57,6 @@ def send_telegram_msg(message):
 # 2. فحص أمان العقد عبر RugCheck API
 # ==========================================
 def check_token_safety(mint_address):
-    """فحص العقد لمنع الـ Rug Pulls والتحقق من صلاحيات المطور."""
     url = f'https://api.rugcheck.xyz/v1/tokens/{mint_address}/report/summary'
     try:
         res = requests.get(url, timeout=8)
@@ -44,7 +65,6 @@ def check_token_safety(mint_address):
             score = data.get('score', 1000)
             risks = data.get('risks', [])
 
-            # تصنيف الأمان: Score أقل من 500 يعتبر آمن نسبياً
             is_safe = score < 500
             risk_summary = (
                 ', '.join([r.get('name', '') for r in risks[:3]])
@@ -87,7 +107,7 @@ def scan_solana_meme_coins():
             fdv = pair.get('fdv', 0)
             price = pair.get('priceUsd', '0')
 
-            # شروط تصفية الفرص القوية
+            # شروط التصفية
             if 5000 <= liquidity <= 150000 and volume_5m >= 2500:
 
                 is_safe, score, risk_msg = check_token_safety(mint_address)
@@ -101,7 +121,7 @@ def scan_solana_meme_coins():
                         f'💵 **السعر:** `${price}`\n'
                         f'💧 **السيولة (Liquidity):** `${liquidity:,.0f}`\n'
                         f'📊 **فوليوم 5m:** `${volume_5m:,.0f}`\n'
-                        f'🧢 **القيم السوقية (FDV):** `${fdv:,.0f}`\n\n'
+                        f'🧢 **القيمة السوقية (FDV):** `${fdv:,.0f}`\n\n'
                         f'🛡 **تقييم الأمان (RugCheck):** `{score}/1000` (آمنة)\n'
                         f'⚠️ **الملاحظات:** `{risk_msg}`\n\n'
                         f'📝 **العقد (Mint):**\n`{mint_address}`\n\n'
@@ -115,7 +135,7 @@ def scan_solana_meme_coins():
                     with lock:
                         processed_mints.add(mint_address)
 
-                    print(f'✅ تم إرسال التنبيه: {symbol} ({mint_address})')
+                    print(f'✅ تم إرسال التنبيه: {symbol}')
                     time.sleep(2)
 
     except Exception as e:
@@ -123,12 +143,15 @@ def scan_solana_meme_coins():
 
 
 # ==========================================
-# 4. تشغيل البوت
+# 4. التشغيل
 # ==========================================
 if __name__ == '__main__':
+    # تشغيل خادم الويب أولاً للاستجابة لـ Render
+    keep_alive()
+
     send_telegram_msg(
-        '🤖 **تم تشغيل بوت Solana Meme Hunter!**\nجاري رصد العملات القوية'
-        ' وفحص أمانها آلياً...'
+        '🤖 **تم تشغيل بوت Solana Meme Hunter (Web Service)!**\nجاري رصد'
+        ' العملات وفحص أمانها...'
     )
     print('🚀 البوت يعمل الآن ويراقب شبكة سولانا...')
 
