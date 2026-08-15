@@ -6,29 +6,18 @@ from flask import Flask
 import requests
 
 # ==========================================
-# 0. خادم ويب وهمي لإبقاء الـ Web Service تعمل 24/7
+# 0. إعداد سيرفر Flask
 # ==========================================
-app = Flask('')
+app = Flask(__name__)
 
 
 @app.route('/')
 def home():
-    return '🤖 Solana Meme Hunter Bot is active 24/7!'
-
-
-def run_web_server():
-    port = int(os.environ.get('PORT', 8080))
-    app.run(host='0.0.0.0', port=port)
-
-
-def keep_alive():
-    t = Thread(target=run_web_server)
-    t.daemon = True
-    t.start()
+    return '🤖 Solana Meme Hunter Bot is active 24/7!', 200
 
 
 # ==========================================
-# 1. إعدادات التلجرام ببياناتك
+# 1. إعدادات التلجرام
 # ==========================================
 TELEGRAM_TOKEN = os.environ.get(
     'TELEGRAM_TOKEN', '8729005485:AAFYXSxaPTBiRL1rOy9JyAbrmy-4JKIJduM'
@@ -79,7 +68,7 @@ def check_token_safety(mint_address):
 
 
 # ==========================================
-# 3. رصد عملات الميم القوية على Solana
+# 3. دالة الفحص المستمر (تعديل للعمل في الخلفية)
 # ==========================================
 def scan_solana_meme_coins():
     url = 'https://api.dexscreener.com/latest/dex/search?q=solana'
@@ -107,7 +96,6 @@ def scan_solana_meme_coins():
             fdv = pair.get('fdv', 0)
             price = pair.get('priceUsd', '0')
 
-            # شروط التصفية
             if 5000 <= liquidity <= 150000 and volume_5m >= 2500:
 
                 is_safe, score, risk_msg = check_token_safety(mint_address)
@@ -142,19 +130,25 @@ def scan_solana_meme_coins():
         print(f'⚠️ خطأ أثناء المسح: {e}')
 
 
-# ==========================================
-# 4. التشغيل
-# ==========================================
-if __name__ == '__main__':
-    # تشغيل خادم الويب أولاً للاستجابة لـ Render
-    keep_alive()
-
+def start_bot_loop():
     send_telegram_msg(
         '🤖 **تم تشغيل بوت Solana Meme Hunter (Web Service)!**\nجاري رصد'
         ' العملات وفحص أمانها...'
     )
     print('🚀 البوت يعمل الآن ويراقب شبكة سولانا...')
-
     while True:
         scan_solana_meme_coins()
         time.sleep(20)
+
+
+# ==========================================
+# 4. نقطة التشغيل الرئيسية
+# ==========================================
+if __name__ == '__main__':
+    # تشغيل الفحص في ثريد فرعي بالخلفية
+    bot_thread = Thread(target=start_bot_loop, daemon=True)
+    bot_thread.start()
+
+    # تشغيل سيرفر Flask في الـ Main Thread لتلقي طلبات Render
+    port = int(os.environ.get('PORT', 10000))
+    app.run(host='0.0.0.0', port=port)
